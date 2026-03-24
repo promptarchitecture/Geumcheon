@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1"
+    />
+    <title>xr-instructions</title>
+  </head>
+  <style type="text/css">
+    body {
+      -ms-touch-action: none;
+    }
+    /* XR MultiSelect */
+    .xr-select {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 1001;
+      width: 200px; /* 固定宽度，触发与下拉一致 */
+      font-family:
+        system-ui,
+        -apple-system,
+        Segoe UI,
+        Roboto,
+        Helvetica,
+        Arial,
+        "Apple Color Emoji",
+        "Segoe UI Emoji";
+      color: #fff;
+    }
+    .xr-select__trigger {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #4a4a4a, #2f3b40);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      user-select: none;
+    }
+    .xr-select__title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .xr-select__arrow {
+      margin-left: auto;
+      transition: transform 0.15s ease;
+      width: 16px;
+      height: 16px;
+    }
+    .xr-select__dropdown {
+      position: absolute;
+      margin-top: 8px;
+      width: 100%; /* 下拉宽度与触发器一致 */
+      padding: 10px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #4a4a4a, #3b3b3b);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+      display: none;
+      overflow: hidden; /* 隐藏滚动条 */
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .xr-select__dropdown::-webkit-scrollbar {
+      display: none;
+    }
+    .xr-select--open .xr-select__dropdown {
+      display: block;
+    }
+    .xr-select--open .xr-select__arrow {
+      transform: rotate(180deg);
+    }
+    .xr-select__list {
+      list-style: none;
+      margin: 0;
+      padding: 4px 0;
+      width: 100%;
+      overflow: hidden; /* 保证不出现滚动条 */
+    }
+    .xr-select__item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .xr-select__item:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .xr-select__bullet {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px; /* 方形框 */
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      position: relative;
+      flex: 0 0 16px;
+    }
+    .xr-select__item[aria-selected="true"] .xr-select__bullet {
+      border-color: #fff;
+    }
+    .xr-select__item[aria-selected="true"] .xr-select__bullet::after {
+      content: "✓";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -58%);
+      font-size: 11px;
+      color: #fff;
+      line-height: 1;
+    }
+    .xr-select__label {
+      font-size: 13px;
+      font-weight: 600;
+    }
+  </style>
+  <script src="bundle.js"></script>
+  <script src="points.js"></script>
+  <body>
+    <div
+      id="tips"
+      lang="zh-CN"
+      style="
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        z-index: 1000;
+        color: #fff;
+        font-size: 13px;
+        font-weight: bold;
+        text-align: center;
+        border-radius: 4px;
+        padding: 4px 8px;
+        background-color: red;
+      "
+    ></div>
+    <div id="xr-select-root" class="xr-select" aria-label="floor-multiselect">
+      <div class="xr-select__trigger" id="xr-select-trigger">
+        <div class="xr-select__title" id="xr-select-title">未命名状态 1</div>
+        <svg
+          class="xr-select__arrow"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M6 9l6 6 6-6"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+      <div class="xr-select__dropdown" id="xr-select-dropdown">
+        <ul class="xr-select__list" id="xr-select-list"></ul>
+      </div>
+    </div>
+    <div id="viewerContainerD5xr"></div>
+    <script>
+      const tipsElement = document.getElementById("tips");
+      const lang = navigator.language || navigator.userLanguage;
+      if (lang.startsWith("zh")) {
+        tipsElement.textContent = "支持WASD切换视角";
+      } else {
+        tipsElement.textContent = "UseWASD to preview the capture effect";
+      }
+      if (typeof JSData === "undefined") {
+        throw new Error("JSData is not defined");
+      }
+      const data = JSON.parse(JSData).data;
+
+      const d5xr = new D5XR(
+        "viewerContainerD5xr",
+        ["imgs/", "/Beauty_Channel"],
+        {
+          width: 600,
+          height: 600,
+          currentLongitude: data[0].points[0].lon,
+          currentLatitude: data[0].points[0].lat,
+          currentTemplateId: data[0].id,
+          data: data
+        }
+      );
+
+      document.addEventListener("xr:template-select", (e) => {
+        d5xr.changeTemplate(e.detail.selectedId);
+      });
+
+      (function () {
+        const root = document.getElementById("xr-select-root");
+        const trigger = document.getElementById("xr-select-trigger");
+        const titleEl = document.getElementById("xr-select-title");
+        const dropdown = document.getElementById("xr-select-dropdown");
+        const list = document.getElementById("xr-select-list");
+
+        const options = data.map((t, i) => ({
+          id: t.id,
+          label: t.name,
+          index: i,
+          payload: t
+        }));
+
+        // 2) 渲染（单选）
+        let selectedId = options[0].id;
+        function renderList() {
+          list.innerHTML = "";
+          for (const opt of options) {
+            const li = document.createElement("li");
+            li.className = "xr-select__item";
+            li.setAttribute("role", "option");
+            li.setAttribute("aria-selected", String(opt.id === selectedId));
+            li.dataset.id = opt.id;
+            li.innerHTML =
+              '<span class="xr-select__bullet"></span><span class="xr-select__label"></span>';
+            li.querySelector(".xr-select__label").textContent = opt.label;
+            li.addEventListener("click", () => {
+              selectedId = opt.id;
+              for (const item of list.children) {
+                item.setAttribute(
+                  "aria-selected",
+                  String(item.dataset.id === selectedId)
+                );
+              }
+              updateTitle();
+              dispatch();
+              close();
+            });
+            list.appendChild(li);
+          }
+          updateTitle();
+        }
+        function updateTitle() {
+          const current = options.find((o) => o.id === selectedId);
+          titleEl.textContent = current ? current.label : "未命名状态 1";
+        }
+
+        function open() {
+          root.classList.add("xr-select--open");
+        }
+        function close() {
+          root.classList.remove("xr-select--open");
+        }
+        trigger.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (root.classList.contains("xr-select--open")) {
+            close();
+          } else {
+            open();
+          }
+        });
+        document.addEventListener("click", (e) => {
+          if (!root.contains(e.target)) {
+            close();
+          }
+        });
+
+        function dispatch() {
+          const current = options.find((o) => o.id === selectedId);
+          const detail = {
+            selectedId,
+            selectedIndex: current?.index ?? -1,
+            selectedTemplate: current?.payload ?? null
+          };
+          document.dispatchEvent(
+            new CustomEvent("xr:template-select", { detail })
+          );
+          // 同时暴露简单 API
+          window.XRSelect = {
+            getSelected: () => detail,
+            setSelected: (id) => {
+              selectedId = id;
+              renderList();
+              dispatch();
+            }
+          };
+        }
+        renderList();
+        dispatch();
+      })();
+    </script>
+  </body>
+</html>
